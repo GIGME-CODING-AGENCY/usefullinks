@@ -1,0 +1,162 @@
+"use client"
+
+import React, { useEffect, useState } from 'react'
+import { useParams, useRouter } from 'next/navigation'
+import { Card, CardHeader, CardContent, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { useAuth } from '@/app/auth-context'
+import { toast } from 'sonner'
+import { Badge } from '@/components/ui/badge'
+
+interface PlaylistItem {
+  _id: string;
+  title: string;
+  description?: string;
+  url: string;
+  category?: string;
+}
+
+interface Playlist {
+  _id: string;
+  title: string;
+  description?: string;
+  items: PlaylistItem[];
+  isPublic?: boolean;
+  createdAt: string;
+}
+
+export default function PlaylistDetailPage() {
+  const { id } = useParams()
+  const router = useRouter()
+  const { user, loading } = useAuth()
+  const [playlist, setPlaylist] = useState<Playlist | null>(null)
+  const [loadingPlaylist, setLoadingPlaylist] = useState(true)
+
+  useEffect(() => {
+    if (!loading && user) {
+      loadPlaylist()
+    }
+  }, [id, loading, user])
+
+  const loadPlaylist = async () => {
+    try {
+      const res = await fetch(`/api/playlists?id=${encodeURIComponent(id)}`)
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Failed to load playlist')
+      setPlaylist(data.playlist)
+    } catch (err) {
+      console.error(err)
+      toast.error('Failed to load playlist')
+    } finally {
+      setLoadingPlaylist(false)
+    }
+  }
+
+  const removeItem = async (itemId: string) => {
+    if (!confirm('Remove this item from the playlist?')) return
+
+    try {
+      const res = await fetch(`/api/playlists`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'remove-item',
+          playlistId: id,
+          itemId
+        })
+      })
+
+      if (!res.ok) {
+        const data = await res.json()
+        throw new Error(data.error || 'Failed to remove item')
+      }
+
+      toast.success('Item removed')
+      await loadPlaylist()
+    } catch (err) {
+      console.error(err)
+      toast.error('Failed to remove item')
+    }
+  }
+
+  if (!loading && !user) {
+    return <main className="p-6">Please log in</main>
+  }
+
+  if (loadingPlaylist) {
+    return <main className="p-6">Loading playlist...</main>
+  }
+
+  if (!playlist) {
+    return <main className="p-6">Playlist not found</main>
+  }
+
+  return (
+    <main className="p-6 max-w-3xl mx-auto">
+      <div className="mb-4">
+        <Button 
+          variant="ghost" 
+          onClick={() => router.push('/playlists')}
+        >
+          ← Back to Playlists
+        </Button>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            {playlist.title}
+            {playlist.isPublic && (
+              <Badge className="ml-2">Public</Badge>
+            )}
+          </CardTitle>
+          {playlist.description && (
+            <p className="text-sm text-neutral-500">{playlist.description}</p>
+          )}
+        </CardHeader>
+        <CardContent>
+          {playlist.items.length === 0 ? (
+            <p className="text-center text-neutral-500 py-4">
+              No items in this playlist yet
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {playlist.items.map(item => (
+                <div key={item._id} className="p-3 border rounded">
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <div className="font-semibold">{item.title}</div>
+                      {item.description && (
+                        <div className="text-sm text-neutral-500">{item.description}</div>
+                      )}
+                      {item.category && (
+                        <Badge variant="secondary" className="mt-1">
+                          {item.category}
+                        </Badge>
+                      )}
+                    </div>
+                    <div className="flex gap-2 ml-4">
+                      <Button 
+                        size="sm" 
+                        onClick={() => window.open(item.url, '_blank')}
+                      >
+                        Open
+                      </Button>
+                      <Button 
+                        variant="destructive" 
+                        size="sm"
+                        onClick={() => removeItem(item._id)}
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </main>
+  )
+}
